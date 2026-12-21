@@ -8,6 +8,7 @@ public class WidgetTests
     [InlineData(220, 1f)]
     [InlineData(360, 1.25f)]
     [InlineData(480, 1.5f)]
+    [InlineData(568, 1.25f)]
     [InlineData(1024, 2f)]
     public void HitTest_ScaledWindow_MapsEachVisibleControl(int width, float scale)
     {

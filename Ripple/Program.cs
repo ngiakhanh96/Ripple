@@ -39,8 +39,8 @@ internal static class Program
 
         // A borderless layered window lets the compositor use per-pixel alpha.
         const uint layered = 0x80000, popupWithSystemMenu = 0x80080000;
-        var w = Px(360);
-        var h = Px(132);
+        var w = Px(568);
+        var h = Px(206);
         hwnd = Win.CreateWindowExW(layered, name, "Ripple", popupWithSystemMenu,
             (Win.GetSystemMetrics(0) - w) / 2, (Win.GetSystemMetrics(1) - h) / 2, w, h, 0, 0, instance, 0);
         if (hwnd == 0) return 2;
