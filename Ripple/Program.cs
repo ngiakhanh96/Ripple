@@ -83,7 +83,7 @@ internal static class Program
         Draw();
     }
 
-    private static void Draw() => surface.Draw(hwnd, audio.Spectrum.Levels, overlay && ShowControls);
+    private static void Draw() => surface.Draw(hwnd, audio.Spectrum.Levels);
 
     private static void Activate(int button)
     {

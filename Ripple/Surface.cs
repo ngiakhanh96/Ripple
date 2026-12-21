@@ -7,17 +7,22 @@ using System.Runtime.InteropServices;
 namespace Ripple;
 
 // One premultiplied surface shared by GDI+ and the desktop compositor.
-// The header and card are cached, so only the bars need painting per tick.
+// Keep the header in place and restore the graph from one row of the card.
 internal sealed class Surface : IDisposable
 {
     private readonly nint dc, dib, previous, pixels;
     private readonly Bitmap bitmap;
     private readonly Graphics g;
-    private readonly byte[] background;
+    private readonly int[] backdrop;
+    private readonly float[] drawn = new float[Spectrum.Bands];
+    private readonly int inset;
+    private int graphTop, graphBottom;
+    private bool firstFrame;
     private readonly Pen[] bars = new Pen[Spectrum.Bands];
-    private readonly Font title = new("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
-    private readonly Font label = new("Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
-    private readonly float step;
+    private readonly Font title;
+    private readonly Font label;
+    private readonly StringFormat textFormat = StringFormat.GenericTypographic;
+    private readonly float step, thickness;
     private float center, height;
     private readonly float width;
     private readonly float scale;
@@ -27,24 +32,52 @@ internal sealed class Surface : IDisposable
     {
         Size = new Size(w, h);
         scale = dpi;
+        title = HeaderFont(17, dpi);
+        label = HeaderFont(12, dpi);
         width = w / scale;
         step = (width - 28) / Spectrum.Bands;
+        thickness = Math.Min(12, step * .65f);
+        inset = (int)MathF.Round(13 * scale);
         dc = Win.CreateCompatibleDC(0);
         var info = new Win.BitmapInfo { size = 40, width = w, height = -h, planes = 1, bits = 32 };
         dib = Win.CreateDIBSection(dc, ref info, 0, out pixels, 0, 0);
         if (dib == 0) throw new InvalidOperationException("Could not allocate the window surface.");
         previous = Win.SelectObject(dc, dib);
-        background = new byte[checked(w * h * 4)];
+        backdrop = new int[w - 2 * inset];
         bitmap = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, pixels);
         g = Graphics.FromImage(bitmap);
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        for (int i = 0; i < bars.Length; i++) bars[i] = RoundPen(Color.White, Math.Min(12, step * .65f));
+        for (int i = 0; i < bars.Length; i++) bars[i] = RoundPen(Color.White, thickness);
     }
 
     private static Pen RoundPen(Color color, float size) =>
         new(color, size) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+
+    private static Font HeaderFont(int size, float dpi) =>
+        new("Segoe UI Semibold", MathF.Round(size * dpi), FontStyle.Regular, GraphicsUnit.Pixel);
+
+    private void DrawHeader(string status, Color signal, SolidBrush brush)
+    {
+        // Rasterize at the display's pixel size with whole-pixel origins.
+        var state = g.Save();
+        g.ResetTransform();
+        float Y(Font font) => MathF.Round(19 * scale - font.GetHeight(g) / 2);
+        g.DrawString("Ripple", title, brush, MathF.Round(38 * scale), Y(title), textFormat);
+        bool compact = MathF.Round(width) < 350;
+        float dot = MathF.Round((compact ? 94 : 103) * scale);
+        brush.Color = signal;
+        g.FillEllipse(brush, dot, 16 * scale, 6 * scale, 6 * scale);
+        float left = dot + MathF.Round(12 * scale);
+        if (MathF.Round(width) >= 325)
+        {
+            if (compact && status == "Waiting for audio") status = "Waiting";
+            brush.Color = Color.FromArgb(220, 228, 244);
+            g.DrawString(status, label, brush, left, Y(label), textFormat);
+        }
+        g.Restore(state);
+    }
 
     internal void Layout(Palette palette, bool overlay, bool pinned, bool show, int hover, string status, Color signal)
     {
@@ -56,7 +89,7 @@ internal sealed class Surface : IDisposable
         g.Clear(Color.FromArgb(1, 0, 0, 0));
         if (!overlay)
         {
-            using var fill = new LinearGradientBrush(new PointF(0, 0), new PointF(width, h),
+            using var fill = new LinearGradientBrush(new PointF(0, 0), new PointF(width, 0),
                 Color.FromArgb(15, 30, 45), Color.FromArgb(25, 18, 39));
             using var line = new Pen(Color.FromArgb(54, 200, 215, 255));
             RectangleF rect = new(.5f, .5f, width - 1, h - 1);
@@ -79,14 +112,7 @@ internal sealed class Surface : IDisposable
                 icon.Color = colors[i * 71 / 4];
                 g.DrawLine(icon, 15 + i * 4, 19 - length, 15 + i * 4, 19 + length);
             }
-            g.DrawString("Ripple", title, text, 37, 9);
-            text.Color = signal;
-            g.FillEllipse(text, 95, 16, 6, 6);
-            if (width >= 325)
-            {
-                text.Color = Color.FromArgb(197, 206, 225);
-                g.DrawString(status, label, text, 105, 11);
-            }
+            DrawHeader(status, signal, text);
             float x = width - 104;
             if (hover >= 0)
             {
@@ -120,25 +146,54 @@ internal sealed class Surface : IDisposable
             g.DrawLine(icon, x - 5, 14, x + 5, 24);
             g.DrawLine(icon, x - 5, 24, x + 5, 14);
             icon.Color = Color.FromArgb(110, 190, 200, 230);
-            g.DrawLine(icon, width - 16, h - 8, width - 8, h - 16);
-            g.DrawLine(icon, width - 11, h - 8, width - 8, h - 11);
+            g.DrawLine(icon, width - 12, h - 6, width - 6, h - 12);
+            g.DrawLine(icon, width - 8, h - 6, width - 6, h - 8);
         }
         g.Flush(FlushIntention.Sync);
-        Marshal.Copy(pixels, background, 0, background.Length);
+        graphTop = (int)MathF.Ceiling((show ? 36 : 5) * scale);
+        graphBottom = Size.Height - (int)MathF.Ceiling(5 * scale);
+        int row = (int)(center * scale);
+        Marshal.Copy(pixels + (row * Size.Width + inset) * sizeof(int), backdrop, 0, backdrop.Length);
+        firstFrame = true;
     }
 
-    internal void Draw(nint window, float[] levels, bool overlayControls)
+    // Return false when even the largest motion is below a quarter pixel.
+    // Compare to the last painted frame so small changes accumulate.
+    internal bool PaintBars(float[] levels)
     {
-        Marshal.Copy(background, 0, pixels, background.Length);
+        float travel = (height - thickness) / 2;
+        if (!firstFrame)
+        {
+            float threshold = .25f / (travel * scale);
+            int i = 0;
+            while (i < drawn.Length && Math.Abs(drawn[i] - levels[i]) < threshold) i++;
+            if (i == drawn.Length) return false;
+            RestoreGraph();
+        }
+        firstFrame = false;
+        levels.CopyTo(drawn, 0);
+        float minTop = (graphTop + 1) / scale + thickness / 2;
         for (int i = 0; i < bars.Length; i++)
         {
             float x = 14 + step * (i + .5f);
-            float extent = Math.Max(.1f, levels[i] * (height - bars[i].Width) / 2);
-            float top = center - extent;
-            if (overlayControls) top = Math.Max(37, top);
+            float extent = Math.Max(.1f, levels[i] * travel);
+            float top = Math.Min(center, Math.Max(minTop, center - extent));
             g.DrawLine(bars[i], x, top, x, center + extent);
         }
         g.Flush(FlushIntention.Sync);
+        return true;
+    }
+
+    private unsafe void RestoreGraph()
+    {
+        var frame = new Span<int>((void*)pixels, checked(Size.Width * Size.Height));
+        for (int y = graphTop; y < graphBottom; y++)
+            backdrop.AsSpan().CopyTo(frame.Slice(y * Size.Width + inset, backdrop.Length));
+    }
+
+    internal void Draw(nint window, float[] levels)
+    {
+        if (!PaintBars(levels)) return;
         Point origin = default;
         Size size = Size;
         uint blend = 0x01FF0000; // AC_SRC_ALPHA, full opacity
@@ -150,6 +205,7 @@ internal sealed class Surface : IDisposable
         foreach (var pen in bars) pen.Dispose();
         title.Dispose();
         label.Dispose();
+        textFormat.Dispose();
         g.Dispose();
         bitmap.Dispose();
         Win.SelectObject(dc, previous);

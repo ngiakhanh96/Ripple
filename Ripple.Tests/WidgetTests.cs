@@ -1,9 +1,30 @@
 using Xunit;
+using System.Drawing;
 
 namespace Ripple.Tests;
 
 public class WidgetTests
 {
+    [Theory]
+    [InlineData(220, 84, 1f, true)]
+    [InlineData(568, 206, 1.25f, false)]
+    [InlineData(568, 206, 1.5f, true)]
+    [InlineData(325, 120, 2f, false)]
+    public void PaintBars_SkipsSubpixelChanges_ButRepaintsAfterLayout(int width, int height, float scale, bool overlay)
+    {
+        using var surface = new Surface((int)Math.Round(width * scale), (int)Math.Round(height * scale), scale);
+        var levels = new float[Spectrum.Bands];
+        surface.Layout(Palette.All[0], overlay, false, true, -1, "System audio", Color.Lime);
+        Assert.True(surface.PaintBars(levels));
+        Assert.False(surface.PaintBars(levels));
+        levels[^1] = .0005f;
+        Assert.False(surface.PaintBars(levels));
+        levels[^1] = .5f;
+        Assert.True(surface.PaintBars(levels));
+        surface.Layout(Palette.All[1], overlay, true, true, -1, "Waiting for audio", Color.Gray);
+        Assert.True(surface.PaintBars(levels));
+    }
+
     [Theory]
     [InlineData(220, 1f)]
     [InlineData(360, 1.25f)]
