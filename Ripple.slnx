@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Ripple/Ripple.csproj" />
+  <Project Path="Ripple.Tests/Ripple.Tests.csproj" />
+</Solution>
