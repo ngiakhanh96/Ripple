@@ -1,6 +1,4 @@
-using System.Windows;
-using System.Windows.Media;
-
+using System.Drawing;
 namespace Ripple;
 
 internal sealed class Palette
@@ -22,17 +20,21 @@ internal sealed class Palette
     ];
 
     internal string Name { get; }
-    internal LinearGradientBrush Gradient { get; }
+    internal Color[] Colors { get; } = new Color[Spectrum.Bands];
 
     private Palette(string name, params string[] hex)
     {
         Name = name;
-        Gradient = new LinearGradientBrush { EndPoint = new Point(1, 0) };
-        for (int i = 0; i < hex.Length; i++)
+        var stops = Array.ConvertAll(hex, s => Color.FromArgb(255, Convert.ToInt32(s[1..3], 16),
+            Convert.ToInt32(s[3..5], 16), Convert.ToInt32(s[5..7], 16)));
+        for (int i = 0; i < Colors.Length; i++)
         {
-            var color = (Color)ColorConverter.ConvertFromString(hex[i]);
-            Gradient.GradientStops.Add(new GradientStop(color, (double)i / (hex.Length - 1)));
+            double pos = (double)i * (stops.Length - 1) / (Colors.Length - 1);
+            int j = Math.Min((int)pos, stops.Length - 2);
+            var a = stops[j];
+            var b = stops[j + 1];
+            byte Mix(byte x, byte y) => (byte)(x + (y - x) * (pos - j));
+            Colors[i] = Color.FromArgb(Mix(a.R, b.R), Mix(a.G, b.G), Mix(a.B, b.B));
         }
-        Gradient.Freeze();
     }
 }

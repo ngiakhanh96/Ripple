@@ -1,0 +1,246 @@
+using System.Drawing;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace Ripple;
+
+internal static class Program
+{
+    private static nint hwnd;
+    private static Surface surface = null!;
+    private static Playback audio = null!;
+    private static float scale;
+    private static int palette, hover = -1;
+    private static bool overlay, pinned, inside, playing, retrying, resizing;
+    private static Size original;
+    private static Point anchor;
+    private static bool ShowControls => !overlay || inside || retrying;
+
+    [STAThread]
+    private static unsafe int Main()
+    {
+        Win.SetProcessDpiAwarenessContext(-4);
+        scale = Win.GetDpiForSystem() / 96f;
+        var instance = Win.GetModuleHandleW(0);
+        const string name = "RippleSpectrum";
+        fixed (char* type = name)
+        {
+            var wc = new Win.WindowClass
+            {
+                name = (nint)type,
+                instance = instance,
+                style = 8,
+                procedure = &WindowProc,
+                cursor = Win.LoadCursorW(0, 32512),
+                icon = Win.LoadIconW(instance, 32512)
+            };
+            if (Win.RegisterClassW(ref wc) == 0) return 1;
+        }
+
+        // A borderless layered window lets the compositor use per-pixel alpha.
+        const uint layered = 0x80000, popupWithSystemMenu = 0x80080000;
+        var w = Px(360);
+        var h = Px(132);
+        hwnd = Win.CreateWindowExW(layered, name, "Ripple", popupWithSystemMenu,
+            (Win.GetSystemMetrics(0) - w) / 2, (Win.GetSystemMetrics(1) - h) / 2, w, h, 0, 0, instance, 0);
+        if (hwnd == 0) return 2;
+        surface = new Surface(w, h, scale);
+        audio = new Playback(hwnd, message =>
+        {
+            retrying = message != null;
+            Win.SetWindowTextW(hwnd, message == null ? "Ripple" : "Ripple — Retrying audio");
+            Layout();
+        });
+        try
+        {
+            Layout();
+            Win.ShowWindow(hwnd, 4); // Show without taking keyboard focus
+            audio.Connect();
+            while (Win.GetMessageW(out var msg, 0, 0, 0) > 0) Win.DispatchMessageW(ref msg);
+        }
+        finally
+        {
+            audio.Dispose();
+            surface.Dispose();
+        }
+        return 0;
+    }
+
+    private static int Px(int units) => (int)Math.Round(units * scale);
+
+    private static void Layout()
+    {
+        string status = hover switch
+        {
+            0 => Palette.All[palette].Name,
+            1 => "Transparent  T",
+            2 => "On top  P",
+            3 => "Close  Esc",
+            _ => retrying ? "Retrying audio" : playing ? "System audio" : "Waiting for audio"
+        };
+        surface.Layout(Palette.All[palette], overlay, pinned, ShowControls, hover,
+            status, retrying ? Color.Orange : playing ? Color.MediumSpringGreen : Color.LightSlateGray);
+        Draw();
+    }
+
+    private static void Draw() => surface.Draw(hwnd, audio.Spectrum.Levels, overlay && ShowControls);
+
+    private static void Activate(int button)
+    {
+        switch (button)
+        {
+            case 0:
+                int step = Win.GetKeyState(0x10) < 0 ? -1 : 1;
+                palette = (palette + step + Palette.All.Length) % Palette.All.Length;
+                break;
+            case 1: overlay = !overlay; break;
+            case 2:
+                pinned = !pinned;
+                Win.SetWindowPos(hwnd, pinned ? -1 : -2, 0, 0, 0, 0, 3);
+                break;
+            case 3: Win.DestroyWindow(hwnd); return;
+            default: return;
+        }
+        Layout();
+    }
+
+    private static void ChoosePalette()
+    {
+        Win.GetCursorPos(out var point);
+        var menu = Win.CreatePopupMenu();
+        var samples = new nint[Palette.All.Length];
+        try
+        {
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var option = Palette.All[i];
+                using var bitmap = new Bitmap(Px(48), Px(10));
+                using var graphics = Graphics.FromImage(bitmap);
+                using var pen = new Pen(Color.White);
+                for (int x = 0; x < bitmap.Width; x++)
+                {
+                    pen.Color = option.Colors[x * Spectrum.Bands / bitmap.Width];
+                    graphics.DrawLine(pen, x, 0, x, bitmap.Height);
+                }
+                samples[i] = bitmap.GetHbitmap();
+                Win.AppendMenuW(menu, 0, (nuint)i + 1, option.Name + (i == palette ? "    ✓" : ""));
+                Win.SetMenuItemBitmaps(menu, (uint)i, 0x400, samples[i], samples[i]);
+            }
+            int selected = Win.TrackPopupMenu(menu, 0x102, point.X, point.Y, 0, hwnd, 0);
+            if (selected > 0) palette = selected - 1;
+        }
+        finally
+        {
+            Win.DestroyMenu(menu);
+            foreach (var sample in samples) if (sample != 0) Win.DeleteObject(sample);
+        }
+        Layout();
+    }
+
+    private static int Hit(int x, int y) => HitTest(surface.Size.Width, scale, x, y);
+
+    internal static int HitTest(int width, float dpi, int x, int y)
+    {
+        float offset = (x - width) / dpi + 118;
+        if (y < 5 * dpi || y >= 33 * dpi || offset < 0 || offset >= 112) return -1;
+        return (int)(offset / 28);
+    }
+
+    private static void Resize(int width, int height)
+    {
+        width = Math.Clamp(width, Px(220), Math.Max(Px(220), Win.GetSystemMetrics(78)));
+        height = Math.Clamp(height, Px(84), Math.Max(Px(84), Win.GetSystemMetrics(79)));
+        if (surface.Size == new Size(width, height)) return;
+        surface.Dispose();
+        surface = new Surface(width, height, scale);
+        Layout();
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static nint WindowProc(nint window, uint msg, nuint w, nint l)
+    {
+        if (hwnd == 0 || surface == null) return Win.DefWindowProcW(window, msg, w, l);
+        int x = (short)l, y = (short)(l >> 16);
+        bool grip = msg is 0x200 or 0x201 && x >= surface.Size.Width - Px(20) && y >= surface.Size.Height - Px(20);
+        switch (msg)
+        {
+            case Playback.Sound:
+                Win.SetWindowTextW(hwnd, "Ripple — System audio");
+                playing = true;
+                Win.SetTimer(hwnd, 1, 24, 0);
+                audio.Advance();
+                Layout();
+                break;
+            case Playback.OutputChanged: audio.Connect(); break;
+            case Playback.Stopped: audio.OnStopped(w); break;
+            case 0x113: // WM_TIMER
+                if (w == Playback.RetryTimer) audio.Connect();
+                else if (audio.Advance()) Draw();
+                else
+                {
+                    Win.SetWindowTextW(hwnd, retrying ? "Ripple — Retrying audio" : "Ripple");
+                    playing = false;
+                    Win.KillTimer(hwnd, 1);
+                    Layout();
+                }
+                break;
+            case 0x200: // WM_MOUSEMOVE
+                if (resizing)
+                {
+                    Win.GetCursorPos(out var pos);
+                    Resize(original.Width + pos.X - anchor.X, original.Height + pos.Y - anchor.Y);
+                    break;
+                }
+                int hit = Hit(x, y);
+                Win.SetCursor(Win.LoadCursorW(0, grip ? 32642 : hit >= 0 ? 32649 : 32512));
+                if (!inside || hit != hover)
+                {
+                    var track = new Win.MouseTracking { size = Marshal.SizeOf<Win.MouseTracking>(), flags = 2, window = window };
+                    Win.TrackMouseEvent(ref track);
+                    inside = true;
+                    hover = hit;
+                    Layout();
+                }
+                break;
+            case 0x2A3: // WM_MOUSELEAVE
+                inside = false;
+                hover = -1;
+                Layout();
+                break;
+            case 0x201: // WM_LBUTTONDOWN
+                if (grip)
+                {
+                    resizing = true;
+                    Win.GetCursorPos(out anchor);
+                    original = surface.Size;
+                    Win.SetCapture(hwnd);
+                }
+                else if (Hit(x, y) >= 0) Activate(Hit(x, y));
+                else Win.DefWindowProcW(hwnd, 0xA1, 2, l); // native caption drag
+                break;
+            case 0x202: // WM_LBUTTONUP
+                if (resizing) Win.ReleaseCapture();
+                resizing = false;
+                break;
+            case 0x215: resizing = false; break; // WM_CAPTURECHANGED
+            case 0x203: // WM_LBUTTONDBLCLK
+                int clicked = Hit(x, y);
+                Activate(clicked >= 0 ? clicked : 1);
+                break;
+            case 0x205: ChoosePalette(); break; // WM_RBUTTONUP
+            case 0x100: // WM_KEYDOWN
+                if ((l & (1 << 30)) == 0)
+                    Activate(w switch { 'C' => 0, 'T' => 1, 'P' => 2, 27 => 3, _ => -1 });
+                break;
+            case 0x02E0: // WM_DPICHANGED
+                scale = (ushort)w / 96f;
+                var rect = Marshal.PtrToStructure<Win.Rect>(l);
+                Win.SetWindowPos(hwnd, 0, rect.left, rect.top, 0, 0, 5);
+                Resize(rect.right - rect.left, rect.bottom - rect.top);
+                break;
+            case 2: Win.PostQuitMessage(0); break; // WM_DESTROY
+            default: return Win.DefWindowProcW(window, msg, w, l);
+        }
+        return 0;
+    }
+}
