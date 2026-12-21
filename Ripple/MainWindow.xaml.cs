@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -21,7 +22,15 @@ public partial class MainWindow : Window
         InitializeComponent();
         playback = new Playback(Dispatcher, Wake, ConnectionChanged);
         Graph.Levels = playback.Spectrum.Levels;
-        ApplyPalette();
+        foreach (var option in Palette.All)
+        {
+            int index = ColorMenu.Items.Count;
+            var item = new MenuItem { Header = option.Name, Tag = option.Gradient };
+            item.Click += (_, _) => ApplyPalette(index);
+            ColorMenu.Items.Add(item);
+        }
+        ColorMenu.Closed += (_, _) => UpdateControls();
+        ApplyPalette(0);
         Loaded += (_, _) => playback.Start();
         Closed += (_, _) => { timer.Stop(); playback.Dispose(); };
         MouseEnter += (_, _) => UpdateControls();
@@ -57,11 +66,20 @@ public partial class MainWindow : Window
         Dot.Fill = error != null ? Brushes.Orange : timer.IsEnabled ? Brushes.MediumSpringGreen : Brushes.LightSlateGray;
     }
 
-    private void ApplyPalette() => Mark.Stroke = Swatch.Fill = Graph.SetPalette(palette);
+    private void ApplyPalette(int index)
+    {
+        ((MenuItem)ColorMenu.Items[palette]).IsChecked = false;
+        palette = index;
+        ((MenuItem)ColorMenu.Items[palette]).IsChecked = true;
+        var selected = Palette.All[palette];
+        Graph.SetPalette(selected);
+        Mark.Stroke = Swatch.Fill = selected.Gradient;
+        ColorButton.ToolTip = $"{selected.Name}  ·  C to cycle, right-click to choose";
+    }
 
     private void UpdateControls()
     {
-        bool hide = transparent && !IsMouseOver && error == null;
+        bool hide = transparent && !IsMouseOver && !ColorMenu.IsOpen && error == null;
         Header.Visibility = Grip.Visibility = hide ? Visibility.Hidden : Visibility.Visible;
         Header.Background = transparent ? new SolidColorBrush(Color.FromArgb(235, 19, 22, 38)) : null;
         Card.Visibility = transparent ? Visibility.Hidden : Visibility.Visible;
@@ -96,8 +114,8 @@ public partial class MainWindow : Window
 
     private void ChangePalette(object sender, RoutedEventArgs e)
     {
-        palette++;
-        ApplyPalette();
+        int direction = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
+        ApplyPalette((palette + direction + Palette.All.Length) % Palette.All.Length);
     }
 
     private void Exit(object sender, RoutedEventArgs e) => Close();

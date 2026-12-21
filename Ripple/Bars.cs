@@ -5,32 +5,19 @@ namespace Ripple;
 
 internal sealed class Bars : FrameworkElement
 {
-    private static readonly string[][] Palettes =
-    [
-        ["#4FF1D5", "#51BCFF", "#9187FF", "#DE84FF", "#FF94A1"],
-        ["#FFD483", "#FF9868", "#FF6481", "#EF6ABD", "#B897FF"],
-        ["#AFFFAA", "#46FFCE", "#42E8F9", "#5BABFF", "#A9ADFF"]
-    ];
-
     private readonly SolidColorBrush[] colors = new SolidColorBrush[Spectrum.Bands];
     private readonly SolidColorBrush[] halos = new SolidColorBrush[Spectrum.Bands];
     internal float[]? Levels { get; set; }
 
-    internal Brush SetPalette(int index)
+    internal void SetPalette(Palette palette)
     {
-        var stops = Palettes[index % Palettes.Length]
-            .Select(hex => (Color)ColorConverter.ConvertFromString(hex)).ToArray();
-        var gradient = new LinearGradientBrush { EndPoint = new Point(1, 0) };
-        for (int i = 0; i < stops.Length; i++)
-            gradient.GradientStops.Add(new GradientStop(stops[i], (double)i / (stops.Length - 1)));
-        gradient.Freeze();
-
+        var stops = palette.Gradient.GradientStops;
         for (int i = 0; i < colors.Length; i++)
         {
-            double pos = (double)i * (stops.Length - 1) / (colors.Length - 1);
-            int j = Math.Min((int)pos, stops.Length - 2);
-            var a = stops[j];
-            var b = stops[j + 1];
+            double pos = (double)i * (stops.Count - 1) / (colors.Length - 1);
+            int j = Math.Min((int)pos, stops.Count - 2);
+            var a = stops[j].Color;
+            var b = stops[j + 1].Color;
             byte Mix(byte x, byte y) => (byte)(x + (y - x) * (pos - j));
             var color = Color.FromRgb(Mix(a.R, b.R), Mix(a.G, b.G), Mix(a.B, b.B));
             colors[i] = new SolidColorBrush(color);
@@ -40,7 +27,6 @@ internal sealed class Bars : FrameworkElement
             halos[i].Freeze();
         }
         InvalidateVisual();
-        return gradient;
     }
 
     protected override void OnRender(DrawingContext dc)

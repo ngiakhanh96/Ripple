@@ -48,7 +48,47 @@
         <Border x:Name="Header" Height="38" VerticalAlignment="Top" Margin="11,8" CornerRadius="12">
             <DockPanel Margin="9,0,4,0">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <Button Click="ChangePalette" ToolTip="Change colors (C)" AutomationProperties.Name="Change colors">
+                    <Button x:Name="ColorButton" Click="ChangePalette" AutomationProperties.Name="Change colors">
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="ColorMenu" Background="#151827" BorderBrush="#3A4059" Padding="5">
+                                <ContextMenu.Template>
+                                    <ControlTemplate TargetType="ContextMenu">
+                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="1" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                                <ItemsPresenter/>
+                                            </ScrollViewer>
+                                        </Border>
+                                    </ControlTemplate>
+                                </ContextMenu.Template>
+                                <ContextMenu.ItemContainerStyle>
+                                    <Style TargetType="MenuItem">
+                                        <Setter Property="Foreground" Value="#F0F3FF"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="MenuItem">
+                                                    <Border x:Name="Row" Background="Transparent" CornerRadius="5" Padding="10,6">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Border Width="70" Height="10" CornerRadius="5" Background="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                                            <TextBlock Width="85" Margin="12,0,0,0" Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                                            <TextBlock x:Name="Check" Text="&#x2713;" Foreground="Aquamarine" Opacity="0"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsHighlighted" Value="True">
+                                                            <Setter TargetName="Row" Property="Background" Value="#26324B"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="Check" Property="Opacity" Value="1"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ContextMenu.ItemContainerStyle>
+                            </ContextMenu>
+                        </Button.ContextMenu>
                         <Ellipse x:Name="Swatch" Width="15" Height="15"/>
                     </Button>
                     <Button x:Name="Overlay" Click="ToggleOverlay" ToolTip="Transparent mode (T)" AutomationProperties.Name="Transparent mode">

@@ -11,11 +11,16 @@ On Windows x64 with the .NET 11 Desktop Runtime, open `Ripple.exe` and play musi
 | Control | Action |
 | --- | --- |
 | Double-click the bars or press **T** | Toggle a transparent background. Hover to reveal the controls. |
-| **C** or the color circle | Cycle through three palettes. |
+| **C** or the color circle | Cycle through 12 palettes. Hold **Shift** to go backward. |
+| Right-click the color circle | Choose a palette from the gradient previews. |
 | **P** or the pin | Keep Ripple above other windows. |
 | **Esc** or the close button | Quit and release the audio device. |
 
 Shortcuts work while Ripple has focus. Transparent mode is a movable window and still receives mouse clicks. If the indicator says “Retrying audio”, hover over the text for details. Check that an output device is connected. Apps routed to a different output will not appear in the mix.
+
+## Colors
+
+![Ripple palettes from Aurora to Moonlight](docs/palettes.png)
 
 ## Build from source
 
