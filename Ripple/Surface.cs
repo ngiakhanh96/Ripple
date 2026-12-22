@@ -16,14 +16,14 @@ internal sealed class Surface : IDisposable
     private readonly int[] backdrop;
     private readonly float[] drawn = new float[Spectrum.Bands];
     private readonly int inset;
-    private int graphTop, graphBottom;
+    private readonly int graphTop, graphBottom;
     private bool firstFrame;
     private readonly Pen[] bars = new Pen[Spectrum.Bands];
     private readonly Font title;
     private readonly Font label;
     private readonly StringFormat textFormat = StringFormat.GenericTypographic;
     private readonly float step, thickness;
-    private float center, height;
+    private readonly float center, height;
     private readonly float width;
     private readonly float scale;
     internal Size Size { get; }
@@ -35,6 +35,11 @@ internal sealed class Surface : IDisposable
         title = HeaderFont(17, dpi);
         label = HeaderFont(12, dpi);
         width = w / scale;
+        // Keep the spectrum anchored when the header or background changes.
+        height = h / scale - 48;
+        center = (h / scale + 26) / 2;
+        graphTop = (int)MathF.Ceiling(36 * scale);
+        graphBottom = h - (int)MathF.Ceiling(5 * scale);
         step = (width - 28) / Spectrum.Bands;
         thickness = Math.Min(12, step * .65f);
         inset = (int)MathF.Round(13 * scale);
@@ -84,8 +89,6 @@ internal sealed class Surface : IDisposable
         float h = Size.Height / scale;
         var colors = palette.Colors;
         for (int i = 0; i < bars.Length; i++) bars[i].Color = colors[i];
-        height = h - (overlay ? 14 : 48);
-        center = overlay ? h / 2 : (h + 26) / 2;
         g.Clear(Color.FromArgb(1, 0, 0, 0));
         if (!overlay)
         {
@@ -150,8 +153,6 @@ internal sealed class Surface : IDisposable
             g.DrawLine(icon, width - 8, h - 6, width - 6, h - 8);
         }
         g.Flush(FlushIntention.Sync);
-        graphTop = (int)MathF.Ceiling((show ? 36 : 5) * scale);
-        graphBottom = Size.Height - (int)MathF.Ceiling(5 * scale);
         int row = (int)(center * scale);
         Marshal.Copy(pixels + (row * Size.Width + inset) * sizeof(int), backdrop, 0, backdrop.Length);
         firstFrame = true;

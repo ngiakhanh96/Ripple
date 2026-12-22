@@ -10,7 +10,8 @@ On Windows 11 x64, open `Ripple.exe` and play music or a video through the defau
 
 | Control | Action |
 | --- | --- |
-| Double-click the bars or press **T** | Toggle a transparent background. Hover to reveal the controls. |
+| Double-click the bars or press **T** | Toggle a transparent background. |
+| Click the transparent widget | Show the header until the pointer leaves or another window takes focus. |
 | **C** or the color circle | Cycle through 12 palettes. Hold **Shift** to go backward. |
 | Right-click the widget | Choose a palette or toggle **Start with Windows**. |
 | **P** or the pin | Keep Ripple above other windows. |

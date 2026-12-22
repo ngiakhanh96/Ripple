@@ -11,10 +11,12 @@ internal static class Program
     private static Playback audio = null!;
     private static float scale;
     private static int palette, hover = -1;
-    private static bool overlay, pinned, inside, playing, retrying, resizing;
+    private static bool overlay, pinned, playing, retrying, resizing;
+    private static bool headerRevealed, revealedOnClick, pendingDrag;
+    private static Size dragThreshold;
     private static Size original;
     private static Point anchor;
-    private static bool ShowControls => !overlay || inside || retrying;
+    private static bool ShowControls => !overlay || headerRevealed;
 
     [STAThread]
     private static unsafe int Main()
@@ -113,7 +115,11 @@ internal static class Program
                 int step = Win.GetKeyState(0x10) < 0 ? -1 : 1;
                 palette = (palette + step + Palette.All.Length) % Palette.All.Length;
                 break;
-            case 1: overlay = !overlay; break;
+            case 1:
+                overlay = !overlay;
+                headerRevealed = false;
+                hover = -1;
+                break;
             case 2:
                 pinned = !pinned;
                 Win.SetWindowPos(hwnd, pinned ? -1 : -2, 0, 0, 0, 0, 3);
@@ -171,10 +177,20 @@ internal static class Program
         Layout();
     }
 
-    private static int Hit(int x, int y) => HitTest(surface.Size.Width, scale, x, y);
-
-    internal static int HitTest(int width, float dpi, int x, int y)
+    private static void TrackLeave()
     {
+        var track = new Win.MouseTracking { size = Marshal.SizeOf<Win.MouseTracking>(), flags = 2, window = hwnd };
+        Win.TrackMouseEvent(ref track);
+    }
+
+    private static int Hit(int x, int y) => HitTest(surface.Size.Width, scale, x, y, ShowControls);
+
+    internal static bool IsDrag(Point start, Point current, Size threshold) =>
+        Math.Abs(current.X - start.X) >= threshold.Width || Math.Abs(current.Y - start.Y) >= threshold.Height;
+
+    internal static int HitTest(int width, float dpi, int x, int y, bool visible)
+    {
+        if (!visible) return -1;
         float offset = (x - width) / dpi + 118;
         if (y < 5 * dpi || y >= 33 * dpi || offset < 0 || offset >= 112) return -1;
         return (int)(offset / 28);
@@ -219,6 +235,16 @@ internal static class Program
                 }
                 break;
             case 0x200: // WM_MOUSEMOVE
+                if (pendingDrag)
+                {
+                    Win.GetCursorPos(out var cursor);
+                    if (!IsDrag(anchor, cursor, dragThreshold)) break;
+                    Win.ReleaseCapture();
+                    // WM_NCLBUTTONDOWN expects screen coordinates, including on secondary displays.
+                    int screenPoint = (cursor.Y << 16) | (ushort)cursor.X;
+                    Win.DefWindowProcW(hwnd, 0xA1, 2, screenPoint);
+                    break;
+                }
                 if (resizing)
                 {
                     Win.GetCursorPos(out var pos);
@@ -227,21 +253,22 @@ internal static class Program
                 }
                 int hit = Hit(x, y);
                 Win.SetCursor(Win.LoadCursorW(0, grip ? 32642 : hit >= 0 ? 32649 : 32512));
-                if (!inside || hit != hover)
+                if (hit != hover)
                 {
-                    var track = new Win.MouseTracking { size = Marshal.SizeOf<Win.MouseTracking>(), flags = 2, window = window };
-                    Win.TrackMouseEvent(ref track);
-                    inside = true;
+                    if (hit >= 0) TrackLeave();
                     hover = hit;
                     Layout();
                 }
                 break;
+            case 0x08: // WM_KILLFOCUS
             case 0x2A3: // WM_MOUSELEAVE
-                inside = false;
+                if (!headerRevealed && hover < 0) break;
+                headerRevealed = false;
                 hover = -1;
                 Layout();
                 break;
             case 0x201: // WM_LBUTTONDOWN
+                revealedOnClick = false;
                 if (grip)
                 {
                     resizing = true;
@@ -250,19 +277,32 @@ internal static class Program
                     Win.SetCapture(hwnd);
                 }
                 else if (Hit(x, y) >= 0) Activate(Hit(x, y));
-                else Win.DefWindowProcW(hwnd, 0xA1, 2, l); // native caption drag
+                else
+                {
+                    pendingDrag = true;
+                    Win.GetCursorPos(out anchor);
+                    dragThreshold = new(Win.GetSystemMetrics(68), Win.GetSystemMetrics(69)); // SM_CXDRAG, SM_CYDRAG
+                    Win.SetCapture(hwnd);
+                }
                 break;
             case 0x202: // WM_LBUTTONUP
-                if (resizing) Win.ReleaseCapture();
-                resizing = false;
+                if (pendingDrag && !ShowControls && x >= 0 && y >= 0 && x < surface.Size.Width && y < surface.Size.Height)
+                {
+                    headerRevealed = revealedOnClick = true;
+                    TrackLeave();
+                    Layout();
+                }
+                if (pendingDrag || resizing) Win.ReleaseCapture();
                 break;
             case 0x215: // WM_CAPTURECHANGED, including ReleaseCapture after resizing
                 if (resizing) SavePreferences();
+                pendingDrag = false;
                 resizing = false;
                 break;
             case 0x232: SavePreferences(); break; // WM_EXITSIZEMOVE after native drag
             case 0x203: // WM_LBUTTONDBLCLK
-                int clicked = Hit(x, y);
+                // A double-click that started on hidden controls belongs to the bars.
+                int clicked = revealedOnClick ? -1 : Hit(x, y);
                 Activate(clicked >= 0 ? clicked : 1);
                 break;
             case 0x205: ShowMenu(); break; // WM_RBUTTONUP

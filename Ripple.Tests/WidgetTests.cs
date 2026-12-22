@@ -71,15 +71,28 @@ public class WidgetTests
     [InlineData(1024, 2f)]
     public void HitTest_ScaledWindow_MapsEachVisibleControl(int width, float scale)
     {
-        int Hit(int x, int y) => Program.HitTest((int)(width * scale), scale, (int)(x * scale), (int)(y * scale));
+        int Hit(int x, int y, bool visible = true) =>
+            Program.HitTest((int)(width * scale), scale, (int)(x * scale), (int)(y * scale), visible);
         for (int i = 0; i < 4; i++)
         {
             int x = width - 104 + 28 * i;
+            Assert.Equal(-1, Hit(x, 19, visible: false));
             Assert.Equal(i, Hit(x, 19));
             Assert.Equal(-1, Hit(x, 50));
         }
         Assert.Equal(-1, Hit(30, 19));
         Assert.Equal(-1, Hit(width - 1, 19));
+    }
+
+    [Theory]
+    [InlineData(0, 0, false)]
+    [InlineData(-3, 2, false)]
+    [InlineData(4, 0, true)]
+    [InlineData(0, -5, true)]
+    public void IsDrag_IgnoresSmallMovementDuringClicks(int dx, int dy, bool expected)
+    {
+        var start = new Point(-320, 200);
+        Assert.Equal(expected, Program.IsDrag(start, new(start.X + dx, start.Y + dy), new(4, 5)));
     }
 
     [Fact]
