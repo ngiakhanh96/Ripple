@@ -34,6 +34,14 @@ internal static unsafe class Win
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct MonitorInfo
+    {
+        internal int size;
+        internal Rect monitor, work;
+        internal uint flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct BitmapInfo
     {
         internal uint size;
@@ -52,7 +60,11 @@ internal static unsafe class Win
 
     [DllImport("kernel32")] internal static extern nint GetModuleHandleW(nint name);
     [DllImport("user32")] internal static extern int SetProcessDpiAwarenessContext(nint context);
-    [DllImport("user32")] internal static extern uint GetDpiForSystem();
+    [DllImport("user32")] internal static extern int GetDpiForWindow(nint window);
+    [DllImport("user32")] internal static extern nint MonitorFromPoint(Point point, uint flags);
+    [DllImport("user32")] internal static extern int GetMonitorInfoW(nint monitor, ref MonitorInfo info);
+    [DllImport("user32")] internal static extern int GetWindowRect(nint window, out Rect rect);
+    [DllImport("user32", CharSet = CharSet.Unicode)] internal static extern int MessageBoxW(nint window, string text, string title, uint flags);
     [DllImport("user32")] internal static extern int GetSystemMetrics(int index);
     [DllImport("user32")] internal static extern nint LoadCursorW(nint instance, nint resource);
     [DllImport("user32")] internal static extern nint LoadIconW(nint instance, nint resource);

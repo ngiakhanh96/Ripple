@@ -20,7 +20,12 @@ internal static class Program
     private static unsafe int Main()
     {
         Win.SetProcessDpiAwarenessContext(-4);
-        scale = Win.GetDpiForSystem() / 96f;
+        using var singleInstance = new Mutex(false, @"Local\RippleSpectrum", out bool first);
+        if (!first) return 0;
+        var preferences = Preferences.Load();
+        palette = preferences.PaletteIndex;
+        overlay = preferences.Transparent;
+        pinned = preferences.Pinned;
         var instance = Win.GetModuleHandleW(0);
         const string name = "RippleSpectrum";
         fixed (char* type = name)
@@ -39,12 +44,20 @@ internal static class Program
 
         // A borderless layered window lets the compositor use per-pixel alpha.
         const uint layered = 0x80000, popupWithSystemMenu = 0x80080000;
-        var w = Px(568);
-        var h = Px(206);
+        var monitor = Win.MonitorFromPoint(preferences.Position ?? Point.Empty, 1); // Fall back to primary.
+        var info = new Win.MonitorInfo { size = sizeof(Win.MonitorInfo) };
+        var work = Win.GetMonitorInfoW(monitor, ref info) != 0
+            ? Rectangle.FromLTRB(info.work.left, info.work.top, info.work.right, info.work.bottom)
+            : new Rectangle(0, 0, Win.GetSystemMetrics(0), Win.GetSystemMetrics(1));
+        // Create hidden on the target monitor so Windows reports the right DPI before drawing.
         hwnd = Win.CreateWindowExW(layered, name, "Ripple", popupWithSystemMenu,
-            (Win.GetSystemMetrics(0) - w) / 2, (Win.GetSystemMetrics(1) - h) / 2, w, h, 0, 0, instance, 0);
+            work.Left, work.Top, 1, 1, 0, 0, instance, 0);
         if (hwnd == 0) return 2;
-        surface = new Surface(w, h, scale);
+        int dpi = Win.GetDpiForWindow(hwnd);
+        scale = dpi / 96f;
+        var bounds = preferences.Restore(work, dpi);
+        Win.SetWindowPos(hwnd, pinned ? -1 : 0, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x10);
+        surface = new Surface(bounds.Width, bounds.Height, scale);
         audio = new Playback(hwnd, message =>
         {
             retrying = message != null;
@@ -67,6 +80,13 @@ internal static class Program
     }
 
     private static int Px(int units) => (int)Math.Round(units * scale);
+
+    private static void SavePreferences()
+    {
+        if (Win.GetWindowRect(hwnd, out var rect) == 0) return;
+        new Preferences(palette, overlay, pinned, new Point(rect.left, rect.top),
+            surface.Size.Width, surface.Size.Height, Win.GetDpiForWindow(hwnd)).Save();
+    }
 
     private static void Layout()
     {
@@ -101,10 +121,11 @@ internal static class Program
             case 3: Win.DestroyWindow(hwnd); return;
             default: return;
         }
+        SavePreferences();
         Layout();
     }
 
-    private static void ChoosePalette()
+    private static void ShowMenu()
     {
         Win.GetCursorPos(out var point);
         var menu = Win.CreatePopupMenu();
@@ -126,8 +147,21 @@ internal static class Program
                 Win.AppendMenuW(menu, 0, (nuint)i + 1, option.Name + (i == palette ? "    ✓" : ""));
                 Win.SetMenuItemBitmaps(menu, (uint)i, 0x400, samples[i], samples[i]);
             }
+            bool startup = Preferences.StartsWithWindows();
+            int startupId = samples.Length + 1;
+            Win.AppendMenuW(menu, 0x800, 0, ""); // Separator
+            Win.AppendMenuW(menu, startup ? 8u : 0u, (nuint)startupId, "Start with Windows");
             int selected = Win.TrackPopupMenu(menu, 0x102, point.X, point.Y, 0, hwnd, 0);
-            if (selected > 0) palette = selected - 1;
+            if (selected == startupId)
+            {
+                if (!Preferences.SetStartup(!startup))
+                    Win.MessageBoxW(hwnd, "Windows couldn't update the startup setting for your account.", "Ripple", 0x30);
+            }
+            else if (selected > 0 && selected <= samples.Length)
+            {
+                palette = selected - 1;
+                SavePreferences();
+            }
         }
         finally
         {
@@ -222,12 +256,16 @@ internal static class Program
                 if (resizing) Win.ReleaseCapture();
                 resizing = false;
                 break;
-            case 0x215: resizing = false; break; // WM_CAPTURECHANGED
+            case 0x215: // WM_CAPTURECHANGED, including ReleaseCapture after resizing
+                if (resizing) SavePreferences();
+                resizing = false;
+                break;
+            case 0x232: SavePreferences(); break; // WM_EXITSIZEMOVE after native drag
             case 0x203: // WM_LBUTTONDBLCLK
                 int clicked = Hit(x, y);
                 Activate(clicked >= 0 ? clicked : 1);
                 break;
-            case 0x205: ChoosePalette(); break; // WM_RBUTTONUP
+            case 0x205: ShowMenu(); break; // WM_RBUTTONUP
             case 0x100: // WM_KEYDOWN
                 if ((l & (1 << 30)) == 0)
                     Activate(w switch { 'C' => 0, 'T' => 1, 'P' => 2, 27 => 3, _ => -1 });

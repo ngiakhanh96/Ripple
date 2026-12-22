@@ -5,6 +5,44 @@ namespace Ripple.Tests;
 
 public class WidgetTests
 {
+    [Fact]
+    public void Restore_NoPreferences_CentersDefaultWidgetAtMonitorDpi()
+    {
+        var work = new Rectangle(0, 40, 1920, 1000);
+        Assert.Equal(new Rectangle(605, 411, 710, 258), default(Preferences).Restore(work, 120));
+    }
+
+    [Fact]
+    public void Restore_LeftMonitor_KeepsExactPositionAndOddPixelSizes()
+    {
+        var saved = new Preferences(2, true, false, new Point(-1550, 90), 697, 221, 120);
+        var work = new Rectangle(-1920, 0, 1920, 1040);
+        Assert.Equal(new Rectangle(-1550, 90, 697, 221), saved.Restore(work, 120));
+    }
+
+    [Fact]
+    public void Restore_DpiChanged_ScalesSizeAndKeepsWidgetInWorkArea()
+    {
+        var saved = new Preferences(1, false, true, new Point(1300, 800), 600, 200, 120);
+        Assert.Equal(new Rectangle(1200, 800, 720, 240), saved.Restore(new(0, 0, 1920, 1040), 144));
+    }
+
+    [Fact]
+    public void Restore_MonitorRemoved_ClampsPositionAndSizeToAvailableScreen()
+    {
+        var saved = new Preferences(0, false, false, new Point(-1800, 2000), 1500, 200, 96);
+        Assert.Equal(new Rectangle(40, 520, 1240, 200), saved.Restore(new(40, 0, 1240, 720), 96));
+    }
+
+    [Fact]
+    public void Restore_InvalidSizes_UsesSafeDefaultsOrMinimum()
+    {
+        var saved = new Preferences(0, false, false, Point.Empty, 1, 1, 96);
+        var work = new Rectangle(0, 0, 1920, 1040);
+        Assert.Equal(new Size(220, 84), saved.Restore(work, 96).Size);
+        Assert.Equal(new Size(568, 206), (saved with { Dpi = 0 }).Restore(work, 96).Size);
+    }
+
     [Theory]
     [InlineData(220, 84, 1f, true)]
     [InlineData(568, 206, 1.25f, false)]

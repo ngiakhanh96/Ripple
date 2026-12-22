@@ -6,17 +6,23 @@ Ripple is a resizable .NET 11 Native AOT widget that turns Windows playback into
 
 ## Run
 
-On Windows 11 x64, open `Ripple.exe` and play music or a video through the default output. The executable includes the runtime. The indicator turns green when the app detects sound. Drag the bars to move the window and use the lower-right corner to resize it. The window opens at 568 × 206 and shrinks to 220 × 84 in Windows display units. Narrow layouts hide the text next to the status light.
+On Windows 11 x64, open `Ripple.exe` and play music or a video through the default output. The executable includes the runtime. The indicator turns green when the app detects sound. Drag the bars to move the window and use the lower-right corner to resize it. The window starts at 568 × 206 and shrinks to 220 × 84 in Windows display units. Narrow layouts hide the text next to the status light.
 
 | Control | Action |
 | --- | --- |
 | Double-click the bars or press **T** | Toggle a transparent background. Hover to reveal the controls. |
 | **C** or the color circle | Cycle through 12 palettes. Hold **Shift** to go backward. |
-| Right-click the widget | Choose a palette from the gradient previews. |
+| Right-click the widget | Choose a palette or toggle **Start with Windows**. |
 | **P** or the pin | Keep Ripple above other windows. |
 | **Esc** or the close button | Quit and release the audio device. |
 
 Shortcuts work while Ripple has focus. Transparent mode is a movable window and still receives mouse clicks. An amber dot means Ripple is retrying the audio connection. Check that an output device is connected. Apps routed to a different output will not appear in the mix.
+
+## Preferences
+
+Ripple remembers your screen position, window size, palette, transparency, and pin setting under `HKCU\Software\Ripple`. Changes are saved when you finish a drag or resize, or change a control. If a display is disconnected, Ripple fits the window onto an available screen the next time it opens.
+
+Right-click Ripple and check **Start with Windows** to launch it when you sign in. Uncheck it to stop automatic launches. This uses the `Ripple` entry in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` for your account. If you move the executable, enable startup again from its new location. Ripple runs once per Windows session.
 
 ## Colors
 
