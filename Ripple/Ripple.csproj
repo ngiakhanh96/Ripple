@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
     <AssemblyName>Ripple</AssemblyName>
+    <Version>1.1.0</Version>
     <RootNamespace>Ripple</RootNamespace>
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Size</OptimizationPreference>
