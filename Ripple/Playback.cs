@@ -5,7 +5,7 @@ using NAudio.Wave;
 
 namespace Ripple;
 
-internal sealed class Playback(nint window, Action<string?> status) : IDisposable
+internal sealed class Playback(nint window, Action<string?> outputChanged) : IDisposable
 {
     internal const uint Sound = 0x8001, OutputChanged = 0x8002, Stopped = 0x8003;
     internal const uint RetryTimer = 2;
@@ -44,12 +44,28 @@ internal sealed class Playback(nint window, Action<string?> status) : IDisposabl
             int token = ++generation;
             capture.RecordingStopped += (_, _) => Win.PostMessageW(window, Stopped, (nuint)token, 0);
             capture.StartRecording();
-            status(null);
+            outputChanged(ReadOutputName(output));
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            Retry(ex.Message);
+            Retry();
         }
+    }
+
+    internal static string ReadOutputName(MMDevice output)
+    {
+        try
+        {
+            // Windows Sound settings show the endpoint description above the driver name.
+            if (output.Properties.TryGetValue<string>(PropertyKeys.PKEY_Device_DeviceDesc, out var name)
+                && !string.IsNullOrWhiteSpace(name))
+                return name.Trim();
+
+            string friendlyName = output.FriendlyName;
+            if (!string.IsNullOrWhiteSpace(friendlyName)) return friendlyName.Trim();
+        }
+        catch (COMException) { } // Missing metadata must not interrupt working loopback capture.
+        return "System audio";
     }
 
     private void OnAudio(ReadOnlySpan<byte> bytes, AudioClientBufferFlags flags, long position, long time)
@@ -69,13 +85,13 @@ internal sealed class Playback(nint window, Action<string?> status) : IDisposabl
 
     internal void OnStopped(nuint token)
     {
-        if (token == (nuint)generation && recorder != null) Retry(null);
+        if (token == (nuint)generation && recorder != null) Retry();
     }
 
-    private void Retry(string? message)
+    private void Retry()
     {
         Disconnect();
-        status(message ?? "Playback stopped");
+        outputChanged(null);
         Win.SetTimer(window, RetryTimer, 3000, 0);
     }
 

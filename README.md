@@ -6,7 +6,9 @@ Ripple is a resizable .NET 11 Native AOT widget that turns Windows playback into
 
 ## Run
 
-On Windows 11 x64, open `Ripple.exe` and play music or a video through the default output. The executable includes the runtime. The indicator turns green when the app detects sound. Drag the bars to move the window and use the lower-right corner to resize it. The window starts at 568 × 206 and shrinks to 220 × 84 in Windows display units. Narrow layouts hide the text next to the status light.
+On Windows 11 x64, open `Ripple.exe` and play music or a video through the default output. The executable includes the runtime. The header shows the output name from Windows Sound settings and updates when you switch devices. The indicator turns green when the app detects sound. The window title shows the full name even when the header shortens or hides it.
+
+Drag the bars to move the window and use the lower-right corner to resize it. The window starts at 568 × 206 and shrinks to 220 × 84 in Windows display units.
 
 | Control | Action |
 | --- | --- |

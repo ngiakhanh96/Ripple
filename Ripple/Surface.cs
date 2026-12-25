@@ -22,6 +22,7 @@ internal sealed class Surface : IDisposable
     private readonly Font title;
     private readonly Font label;
     private readonly StringFormat textFormat = StringFormat.GenericTypographic;
+    private readonly StringFormat labelFormat = StringFormat.GenericTypographic;
     private readonly float step, thickness;
     private readonly float center, height;
     private readonly float width;
@@ -34,6 +35,8 @@ internal sealed class Surface : IDisposable
         scale = dpi;
         title = HeaderFont(17, dpi);
         label = HeaderFont(12, dpi);
+        labelFormat.FormatFlags = (labelFormat.FormatFlags | StringFormatFlags.NoWrap) & ~StringFormatFlags.NoClip;
+        labelFormat.Trimming = StringTrimming.EllipsisCharacter;
         width = w / scale;
         // Keep the spectrum anchored when the header or background changes.
         height = h / scale - 48;
@@ -77,9 +80,9 @@ internal sealed class Surface : IDisposable
         float left = dot + MathF.Round(12 * scale);
         if (MathF.Round(width) >= 325)
         {
-            if (compact && status == "Waiting for audio") status = "Waiting";
+            float right = Size.Width - MathF.Round(124 * scale);
             brush.Color = Color.FromArgb(220, 228, 244);
-            g.DrawString(status, label, brush, left, Y(label), textFormat);
+            g.DrawString(status, label, brush, new RectangleF(left, Y(label), right - left, 24 * scale), labelFormat);
         }
         g.Restore(state);
     }
@@ -207,6 +210,7 @@ internal sealed class Surface : IDisposable
         title.Dispose();
         label.Dispose();
         textFormat.Dispose();
+        labelFormat.Dispose();
         g.Dispose();
         bitmap.Dispose();
         Win.SelectObject(dc, previous);

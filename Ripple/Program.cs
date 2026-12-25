@@ -9,6 +9,7 @@ internal static class Program
     private static nint hwnd;
     private static Surface surface = null!;
     private static Playback audio = null!;
+    private static string outputLabel = "";
     private static float scale;
     private static int palette, hover = -1;
     private static bool overlay, pinned, playing, retrying, resizing;
@@ -60,10 +61,11 @@ internal static class Program
         var bounds = preferences.Restore(work, dpi);
         Win.SetWindowPos(hwnd, pinned ? -1 : 0, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x10);
         surface = new Surface(bounds.Width, bounds.Height, scale);
-        audio = new Playback(hwnd, message =>
+        audio = new Playback(hwnd, outputName =>
         {
-            retrying = message != null;
-            Win.SetWindowTextW(hwnd, message == null ? "Ripple" : "Ripple — Retrying audio");
+            retrying = outputName == null;
+            outputLabel = outputName ?? "Retrying audio";
+            Win.SetWindowTextW(hwnd, "Ripple — " + outputLabel);
             Layout();
         });
         try
@@ -98,7 +100,7 @@ internal static class Program
             1 => "Transparent  T",
             2 => "On top  P",
             3 => "Close  Esc",
-            _ => retrying ? "Retrying audio" : playing ? "System audio" : "Waiting for audio"
+            _ => outputLabel
         };
         surface.Layout(Palette.All[palette], overlay, pinned, ShowControls, hover,
             status, retrying ? Color.Orange : playing ? Color.MediumSpringGreen : Color.LightSlateGray);
@@ -215,7 +217,6 @@ internal static class Program
         switch (msg)
         {
             case Playback.Sound:
-                Win.SetWindowTextW(hwnd, "Ripple — System audio");
                 playing = true;
                 Win.SetTimer(hwnd, 1, 24, 0);
                 audio.Advance();
@@ -228,7 +229,6 @@ internal static class Program
                 else if (audio.Advance()) Draw();
                 else
                 {
-                    Win.SetWindowTextW(hwnd, retrying ? "Ripple — Retrying audio" : "Ripple");
                     playing = false;
                     Win.KillTimer(hwnd, 1);
                     Layout();
