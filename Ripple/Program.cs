@@ -66,7 +66,7 @@ internal static class Program
             retrying = outputName == null;
             outputLabel = outputName ?? "Retrying audio";
             Win.SetWindowTextW(hwnd, "Ripple — " + outputLabel);
-            Layout();
+            if (ShowControls) Layout();
         });
         try
         {
@@ -108,6 +108,13 @@ internal static class Program
     }
 
     private static void Draw() => surface.Draw(hwnd, audio.Spectrum.Levels);
+
+    private static void UpdatePlayback(bool active)
+    {
+        playing = active;
+        if (ShowControls) Layout();
+        else Draw();
+    }
 
     private static void Activate(int button)
     {
@@ -217,10 +224,9 @@ internal static class Program
         switch (msg)
         {
             case Playback.Sound:
-                playing = true;
                 Win.SetTimer(hwnd, 1, 24, 0);
                 audio.Advance();
-                Layout();
+                UpdatePlayback(true);
                 break;
             case Playback.OutputChanged: audio.Connect(); break;
             case Playback.Stopped: audio.OnStopped(w); break;
@@ -229,9 +235,8 @@ internal static class Program
                 else if (audio.Advance()) Draw();
                 else
                 {
-                    playing = false;
                     Win.KillTimer(hwnd, 1);
-                    Layout();
+                    UpdatePlayback(false);
                 }
                 break;
             case 0x200: // WM_MOUSEMOVE
