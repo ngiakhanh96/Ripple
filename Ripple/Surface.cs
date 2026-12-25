@@ -9,6 +9,8 @@ internal sealed class Surface : IDisposable
     private readonly Bars bars;
     private readonly float scale;
     private Card? card;
+    private bool fullUpdate = true;
+    internal float Motion => bars.Motion;
     private unsafe Span<int> Frame => new((void*)pixels, checked(Size.Width * Size.Height));
     internal Size Size { get; }
 
@@ -37,17 +39,30 @@ internal sealed class Surface : IDisposable
             card.Layout(palette, overlay, pinned, show, hover, status, signal);
         }
         bars.Reset(Frame, palette.Colors);
+        fullUpdate = true;
     }
 
     internal bool PaintBars(float[] levels) => bars.Paint(Frame, levels);
 
-    internal void Draw(nint window, float[] levels)
+    internal unsafe void Draw(nint window, float[] levels)
     {
         if (!PaintBars(levels)) return;
         Point origin = default;
         Size size = Size;
         uint blend = 0x01FF0000; // AC_SRC_ALPHA, full opacity
-        Win.UpdateLayeredWindow(window, 0, 0, ref size, dc, ref origin, 0, ref blend, 2);
+        if (!fullUpdate)
+        {
+            var bounds = bars.Dirty;
+            var dirty = new Win.Rect { left = bounds.Left, top = bounds.Top, right = bounds.Right, bottom = bounds.Bottom };
+            var update = new Win.LayerUpdate
+            {
+                size = (uint)sizeof(Win.LayerUpdate), dimensions = &size, sourceDC = dc,
+                source = &origin, blend = &blend, flags = 2, dirty = &dirty
+            };
+            if (Win.UpdateLayeredWindowIndirect(window, ref update) != 0) return;
+        }
+        // A layout change or a rejected partial update needs the whole bitmap.
+        fullUpdate = Win.UpdateLayeredWindow(window, 0, 0, ref size, dc, ref origin, 0, ref blend, 2) == 0;
     }
 
     public void Dispose()

@@ -34,6 +34,21 @@ internal static unsafe class Win
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct LayerUpdate
+    {
+        internal uint size;
+        internal nint destinationDC;
+        internal Point* destination;
+        internal Size* dimensions;
+        internal nint sourceDC;
+        internal Point* source;
+        internal uint colorKey;
+        internal uint* blend;
+        internal uint flags;
+        internal Rect* dirty;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct MonitorInfo
     {
         internal int size;
@@ -98,4 +113,5 @@ internal static unsafe class Win
     [DllImport("gdi32")] internal static extern int DeleteObject(nint obj);
     [DllImport("gdi32")] internal static extern int DeleteDC(nint dc);
     [DllImport("user32")] internal static extern int UpdateLayeredWindow(nint window, nint screen, nint position, ref Size size, nint dc, ref Point source, uint key, ref uint blend, uint flags);
+    [DllImport("user32")] internal static extern int UpdateLayeredWindowIndirect(nint window, ref LayerUpdate update);
 }

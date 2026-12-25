@@ -9,6 +9,7 @@ internal static class Program
     private static nint hwnd;
     private static Surface surface = null!;
     private static Playback audio = null!;
+    private static FramePacer pacing;
     private static string outputLabel = "";
     private static float scale;
     private static int palette, hover = -1;
@@ -224,7 +225,8 @@ internal static class Program
         switch (msg)
         {
             case Playback.Sound:
-                Win.SetTimer(hwnd, 1, 24, 0);
+                pacing = default;
+                Win.SetTimer(hwnd, 1, pacing.Interval, 0);
                 audio.Advance();
                 UpdatePlayback(true);
                 break;
@@ -232,7 +234,12 @@ internal static class Program
             case Playback.Stopped: audio.OnStopped(w); break;
             case 0x113: // WM_TIMER
                 if (w == Playback.RetryTimer) audio.Connect();
-                else if (audio.Advance()) Draw();
+                else if (audio.Advance())
+                {
+                    Draw();
+                    if (pacing.Observe(surface.Motion))
+                        Win.SetTimer(hwnd, 1, pacing.Interval, 0);
+                }
                 else
                 {
                     Win.KillTimer(hwnd, 1);

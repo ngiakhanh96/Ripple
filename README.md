@@ -52,7 +52,9 @@ Copy `publish/native/Ripple.exe` to the desired location. The PDB file is option
 
 [NAudio.Wasapi](https://www.nuget.org/packages/NAudio.Wasapi/3.4.0) supplies the Windows WASAPI loopback stream. Ripple uses a rolling 2,048-frame window, a Hann taper and one complex FFT for both stereo channels. Each bar shows the strongest frequency in its band, from bass on the left to treble on the right. Smoothing lets bars rise quickly and decay gradually.
 
-The Win32 window draws text at whole-pixel positions for the current display scale. In transparent mode, Ripple loads the header graphics when you first reveal the controls. It draws the bars directly into the window bitmap and updates only the moving ends, restoring the background from one clean row of pixels. Each bar accumulates tiny changes until it moves a quarter pixel or settles at zero. Once the bars settle, the animation timer stops until new sound arrives. The preview above uses generated tones.
+The Win32 window draws text at whole-pixel positions for the current display scale. In transparent mode, Ripple loads the header graphics when you first reveal the controls. It draws the bars directly into the window bitmap and sends Windows the rectangle covering the changed bars. Each bar accumulates tiny changes until it moves a quarter pixel or settles at zero.
+
+Ripple requests a 24 ms timer during active animation. After 12 frames with less than half a pixel of movement per frame, it switches to 40 ms. A one-pixel movement restores the faster rate. When playback stops and the bars settle, the timer shuts off until new sound arrives. The preview above uses generated tones.
 
 ## License
 

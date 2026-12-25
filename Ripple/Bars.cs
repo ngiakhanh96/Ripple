@@ -11,6 +11,8 @@ internal sealed class Bars
     private readonly int[] background;
     private readonly float[] drawn = new float[Spectrum.Bands];
     private Color[] colors = [];
+    internal Rectangle Dirty { get; private set; }
+    internal float Motion { get; private set; }
 
     internal Bars(Size size, float scale)
     {
@@ -33,7 +35,9 @@ internal sealed class Bars
 
     internal bool Paint(Span<int> frame, ReadOnlySpan<float> levels)
     {
-        bool changed = false;
+        int first = stride, last = 0;
+        float reachMax = 0;
+        Motion = 0;
         for (int i = 0; i < drawn.Length; i++)
         {
             // Bound pixel coordinates even if a driver produces an invalid sample.
@@ -42,7 +46,7 @@ internal sealed class Bars
             // Accumulate subpixel motion, but always finish the fade to silence.
             if (extent == 0 ? previous == 0 : MathF.Abs(extent - previous) < .25f) continue;
             drawn[i] = extent;
-            changed = true;
+            Motion = MathF.Max(Motion, MathF.Abs(extent - previous));
 
             float xCenter = inset + step * (i + .5f);
             float reach = MathF.Max(previous, extent) + edge;
@@ -55,7 +59,11 @@ internal sealed class Bars
             int color = colors[i].ToArgb();
             // Use identical boundaries for adjacent bars, even at fractional spacing.
             int left = (int)MathF.Ceiling(MathF.Max(inset + step * i, xCenter - edge));
-            float right = MathF.Min(inset + step * (i + 1), xCenter + edge);
+            int right = (int)MathF.Ceiling(MathF.Min(inset + step * (i + 1), xCenter + edge));
+            // Columns are ordered. Include the old ends when the bar shrinks.
+            first = Math.Min(first, left);
+            last = right;
+            reachMax = MathF.Max(reachMax, reach);
             for (int x = left; x < right; x++)
             {
                 float dx = MathF.Abs(x - xCenter);
@@ -70,7 +78,9 @@ internal sealed class Bars
                 }
             }
         }
-        return changed;
+        Dirty = last == 0 ? Rectangle.Empty : Rectangle.FromLTRB(first,
+            (int)MathF.Ceiling(center - reachMax), last, (int)(center + reachMax) + 1);
+        return last != 0;
     }
 
     // Interpolate premultiplied BGRA in two pairs of channels.
